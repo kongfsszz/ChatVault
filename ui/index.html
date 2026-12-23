@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>ChatVault · 会话搜索与项目记忆</title>
+<link rel="stylesheet" href="style.css">
+<script src="organize.js" defer></script>
+<script src="app.js" defer></script>
+<script src="memory/notices.js" defer></script>
+<script src="memory/pane.js" defer></script>
+</head>
+<body data-view="history">
+<header>
+  <div class="brand"><svg viewBox="0 0 44 44" aria-hidden="true"><rect x="1" y="1" width="42" height="42" rx="12" fill="#374bae"/><g stroke-width="3.1" stroke-linejoin="round" stroke-linecap="round" fill="none"><path stroke="white" d="M32 16V11H10V27H15V33L20 28M16 18H22"/><g stroke="#94f4db"><circle cx="27.5" cy="25" r="5.1"/><path d="M31.5 29L36 33.5"/></g></g></svg>ChatVault</div>
+  <div class="seg switcher" role="group" aria-label="工作区">
+    <button id="showHistory" aria-pressed="true">会话搜索</button>
+    <button id="showMemory" aria-pressed="false">项目记忆</button>
+  </div>
+  <label class="search"><i data-i="search"></i><input type="text" id="q" autocomplete="off" spellcheck="false" maxlength="250" placeholder="搜索会话原文，空格分隔关键词" aria-label="搜索全部会话正文"><kbd id="shortcut">Ctrl K</kbd><button id="clear" class="icon" title="清除关键词" hidden data-i="x"></button></label>
+  <div id="memoryActions" class="actions"></div>
+  <div class="actions">
+    <button id="showReminders" title="查看总结提醒和触发条件"><i data-i="bell"></i><span>总结提醒</span><b hidden></b></button>
+    <button id="mcp" class="mcp" title="查看 Codex 连接和用法"><span class="dot"></span><span id="mcptext">Codex 接口</span></button>
+    <button class="icon" id="refresh" title="刷新本机索引" data-i="refresh"></button>
+    <button class="icon" id="theme" title="切换明暗模式" data-i="moon"></button>
+  </div>
+</header>
+<section class="filters" aria-label="搜索条件">
+  <button id="project" class="pick" popovertarget="projectPane"><i data-i="folder"></i><span id="projectText">全部项目</span><i data-i="down"></i></button>
+  <button id="dates" class="pick" popovertarget="datePane"><i data-i="calendar"></i><span id="dateText">不限日期</span><i data-i="down"></i></button>
+  <div class="seg" id="roles" role="group" aria-label="发言人">
+    <button data-role="all" aria-pressed="true">全部发言</button><button data-role="user">我</button><button data-role="assistant">Codex 答复</button><button data-role="progress">进度</button>
+  </div>
+  <button id="reset" class="quiet" disabled>重置</button>
+</section>
+<div class="panel" id="projectPane" popover>
+  <label class="find"><i data-i="search"></i><input id="findProject" aria-label="查找项目" placeholder="筛选项目名或文件夹路径" autocomplete="off"></label>
+  <div id="projectList"></div>
+</div>
+<div class="panel" id="datePane" popover>
+  <div class="quick"><button data-days="1">今天</button><button data-days="7">近 7 天</button><button data-days="30">近 30 天</button></div>
+  <label>开始日期<input type="date" id="from" min="1970-01-01" max="9999-12-31"></label>
+  <label>结束日期<input type="date" id="to" min="1970-01-01" max="9999-12-31"></label>
+  <div class="between"><button id="allDates">不限日期</button><button id="applyDates" class="primary">应用</button></div>
+</div>
+<main>
+  <aside>
+    <nav id="scope" aria-label="范围">
+      <button data-scope="all" aria-pressed="true">全部会话</button>
+      <button data-scope="stars">收藏</button>
+      <button data-scope="archived">已归档</button>
+    </nav>
+    <div class="order"><span id="count" aria-live="polite">读取本机索引…</span><button id="sort"><span>最近优先</span><i data-i="sort"></i></button></div>
+    <div id="list" tabindex="-1"><div class="ghost"></div><div class="ghost"></div></div>
+  </aside>
+  <article id="reader" aria-label="会话原文">
+    <div id="placeholder"><i data-i="message"></i><strong>会话原文</strong><span>从左侧选择一条会话查看完整上下文。</span></div>
+    <div id="readerHead" hidden>
+      <div class="between">
+        <div class="identity"><h1 id="title"></h1><div id="meta"></div></div>
+        <div class="actions">
+          <button class="icon" id="star" title="收藏会话" data-i="star"></button>
+          <button class="icon" id="link" title="复制会话链接" data-i="link"></button>
+          <button class="icon" id="export" title="导出本条会话为 Markdown" data-i="download"></button>
+          <button class="primary" id="open">用 Codex 打开<i data-i="open"></i></button>
+        </div>
+      </div>
+      <div class="jump">
+        <div class="actions" id="finder"><button id="prev" class="small" title="上一条匹配" data-i="left"></button><span id="hit"></span><button id="next" class="small" title="下一条匹配" data-i="right"></button></div>
+        <span id="reading"></span>
+        <div class="actions"><button id="first">最早</button><button id="last">最新</button></div>
+      </div>
+    </div>
+    <div id="messages" tabindex="0" hidden></div>
+  </article>
+</main>
+<div id="memoryView"><template shadowrootmode="open">
+  <link rel="stylesheet" href="memory/style.css">
+  <div class="layout" id="layout" hidden>
+    <aside id="sidebar"></aside>
+    <main id="workspace"><div class="empty">正在读取项目记忆…</div></main>
+  </div>
+  <dialog id="modal" aria-labelledby="dialogTitle"></dialog>
+  <div id="toast" role="status"></div>
+</template></div>
+<footer><i data-i="database"></i><span id="stats">本机索引</span><span class="spacer"></span><button id="syncInfo" title="查看索引详情">准备中…</button><label class="trayPref" title="收起窗口后继续运行总结提醒。单击托盘图标恢复窗口，右键退出。"><input id="trayPref" type="checkbox" disabled>最小化到托盘</label></footer>
+<dialog id="info">
+  <div class="between"><h2 id="infoTitle">本机索引</h2><button id="dismiss" title="关闭" class="icon" data-i="x"></button></div>
+  <section id="body"></section>
+</dialog>
+<div id="notice" role="status" hidden></div>
+</body>
+</html>
