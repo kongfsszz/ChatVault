@@ -43,6 +43,62 @@ test('跨 MCP 进程交接，待定参数隔离，普通进度继续更新，确
  assert.equal(next.brief.progress,'已核对纵轴单位');assert.equal(next.pendingCount,1);
  assert.equal(next.brief.decisions[0].choice,'64 张图');assert.doesNotMatch(JSON.stringify(next),/写作方法/);
 });
+test('精简交接仅缩短回执，完整版可重放，more 可按原版本取回完整字段',t=>{
+ const {mcp}=setup(t);
+ const start=(compact=true)=>mcp('begin_project_work',{...work,compact});
+ const a=start(),scope={project:a.project.id,task:a.task};
+ assert.equal(a.status,'ready');assert.equal(a.project.mode,'auto');assert.equal(a.version,0);
+ assert.deepEqual(a.brief,{});
+ for(const key of ['asOf','pendingCount','reviewOnly','notice','more'])assert.ok(!(key in a));
+ const fields={progress:'核'.repeat(98)+'🔎'+ '完成检查'.repeat(40),next:'复核各项'.repeat(26),
+  verified:'已检查图例'.repeat(16),files:'材料/'.repeat(23)+'对照表.csv',attempts:'复查误差'.repeat(14),blocker:'残差仍有偏差'};
+ const out=mcp('finish_project_work',{run:a.run,compact:true,...fields});
+ assert.equal(out.status,'saved');assert.equal(out.version,1);
+ assert.deepEqual([...out.saved].sort(),Object.keys(fields).sort());
+ for(const key of ['project','task','omitted','pending'])assert.ok(!(key in out));
+ const replay=mcp('finish_project_work',{run:a.run});
+ assert.equal(replay.repeated,true);assert.equal(replay.project,scope.project);assert.equal(replay.task,scope.task);
+ assert.deepEqual(replay.pending,[]);assert.deepEqual(replay.omitted,[]);
+ const b=start(),full=start(false);
+ assert.equal(b.version,1);assert.equal(full.version,1);assert.deepEqual(b.project,full.project);
+ assert.equal(full.brief.next,fields.next);assert.ok(full.notice);assert.deepEqual(full.reviewOnly,[]);
+ assert.deepEqual(full.more,['progress']);assert.equal(b.brief.blocker,fields.blocker);
+ assert.equal(b.brief.progress,'核'.repeat(98)+'…');
+ assert.ok(!b.brief.files&&!b.brief.attempts);
+ assert.deepEqual([...b.more].sort(),['attempts','files','next','progress','verified']);
+ assert.ok(JSON.stringify(b).length<JSON.stringify(full).length);
+ const changed=mcp('finish_project_work',{run:b.run,progress:'已校对原始记录'});
+ assert.equal(changed.version,2);
+ const repeat=mcp('finish_project_work',{run:b.run,compact:true});
+ assert.deepEqual(repeat,{status:'saved',version:2,saved:['progress'],repeated:true});
+ for(const field of b.more){
+  const detail=mcp('read_memory',{...scope,field,version:b.version});
+  assert.equal(detail.value,fields[field]);
+ }
+ assert.match(mcp('begin_project_work',{...work,compact:'true'},true),/参数/);
+ assert.match(mcp('finish_project_work',{run:full.run,compact:1},true),/参数/);
+ const conflict=mcp('finish_project_work',{run:full.run,compact:true});
+ assert.equal(conflict.status,'conflict');assert.match(conflict.notice,/重新读取/);assert.equal(conflict.version,2);
+});
+test('精简交接保留待确认内容、遗漏与确认门槛，下一轮仅返回草稿计数',t=>{
+ const {mcp,db}=setup(t);
+ const start=()=>mcp('begin_project_work',{...work,compact:true});
+ const a=start(),scope={project:a.project.id,task:a.task};
+ const out=mcp('finish_project_work',{run:a.run,compact:true,progress:'已检查图例',next:'猜测下一个方案',decisions:[decision]});
+ assert.equal(out.status,'review');assert.equal(out.project,scope.project);assert.equal(out.task,scope.task);
+ assert.deepEqual(out.omitted,['next']);assert.deepEqual(out.saved,['progress']);
+ const draft=out.pending[0].draft;
+ assert.deepEqual(out.pending,[{draft,topic:decision.key,choice:decision.choice,reason:decision.reason}]);
+ const b=start();assert.equal(b.pendingCount,1);
+ assert.doesNotMatch(JSON.stringify(b),/reviewOnly|主图规模|64 张图|扩大样本规模/);
+ assert.equal(mcp('list_pending',scope).drafts[0].draft,draft);
+ assert.equal(mcp('review_update',{...scope,draft}).requiresDecision,true);
+ assert.match(mcp('commit_update',{...scope,draft,confirmed:true},true),/单独确认/);
+ assert.deepEqual(mcp('finish_project_work',{run:b.run,compact:true}),{status:'unchanged',version:1});
+ db.configure({project:scope.project,root,mode:'manual'});
+ const manual=start();assert.equal(manual.status,'manual');assert.ok(!manual.run&&!manual.brief);
+ auto.configure(db,{enabled:false});assert.deepEqual(start(),{status:'off'});
+});
 test('共享文件夹、项目别名、任务、子目录与会话归属冲突时不混读',t=>{
  const {db}=setup(t);
  const a=db.create({name:'阅读评估',root}),b=db.create({name:'语言论文',root});
