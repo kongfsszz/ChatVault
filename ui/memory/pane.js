@@ -10,6 +10,8 @@ const {labels,modes,types}=window.PM;
 const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=t=>t?new Date(t).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}):'暂无记录';
 const paths={folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',add:'M4 12h16M12 4v16',close:'M5 5l14 14M5 19 19 5',back:'M20 12H4l6-6m-6 6 6 6',refresh:'M3 10a9 9 0 1 1 2 9M3 4v6h6',edit:'m4 16 12-12 4 4-12 12H4Zm9-9 4 4',file:'M6 3h8l5 5v13H5V3ZM14 3v6h5M9 13h6M9 17h4',flag:'M5 21V4m0 1c6-5 8 4 15-1v10c-7 5-9-4-15 1',pin:'M8 4h8m-7 0-1 8-3 3h14l-3-3-1-8m-3 11v6',copy:'M9 9h11v12H9ZM15 6V3H4v12h2',more:'M3 6h18M3 12h18M3 18h18M9 4v4m6 2v4m-6 2v4',tick:'m4 12 5 5L20 6',time:'M12 3a9 9 0 1 0 .01 0M12 7v6l4 2',save:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4'};
+paths.open='M14 3h7v7 M21 3 10 14M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5';
+paths.down='m6 9 6 6 6-6';
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
 function btn(k,title,cls='out',ico='',val=''){
  return `<button type="button" data-do="${k}" data-val="${esc(val)}" class="${cls}" title="${esc(title)}" aria-label="${esc(title)}">${ico?icon(ico):''}${cls==='icon'?'':esc(title)}</button>`;
@@ -118,7 +120,8 @@ async function load(reset=true){
  const body=[()=>home(cur,data),()=>pendingBox(data,true),()=>versions(data),()=>preview(data)][tab]();
  $('workspace').innerHTML=`<div class="page">
  <div class="titlebar"><div><h1>${esc(p.name)}</h1><div class="path">${icon('folder')}<span title="${esc(p.root)}">${esc(p.root||'未绑定目录')}</span>${badge(modes[p.mode])}</div></div>
- <div class="toolbar"><label for="tasks" class="muted">任务</label><select id="tasks">${p.tasks.map(t=>`<option value="${esc(t.task)}" ${t.task===task.task?'selected':''}>${esc(t.task)}${t.pending?' ('+t.pending+')':''}</option>`).join('')}</select>${btn('addTask','新任务','out','add')}</div></div>
+ <div class="toolbar"><label for="tasks" class="muted">任务</label><select id="tasks">${p.tasks.map(t=>`<option value="${esc(t.task)}" ${t.task===task.task?'selected':''}>${esc(t.task)}${t.pending?' ('+t.pending+')':''}</option>`).join('')}</select>${btn('addTask','新任务','out','add')}
+ <div class="codexActions">${btn('openTask','在 Codex 中打开','primary','open')}${btn('pickThread','选择其他会话','icon','down')}</div></div></div>
  <nav class="tabs">${tabLabels.map((k,i)=>`<button data-do="tab" data-val="${i}" aria-pressed="${i===tab}">${k}${i===1&&task.pending?badge(task.pending,'warn'):''}</button>`).join('')}<span class="sub">${cur.version?'最近保存 '+time(cur.stamp):'等待首次保存'}</span></nav>${body}</div>`;
  if(reset)$('workspace').scrollTop=0;
 }
@@ -266,6 +269,46 @@ async function explain(key,page=0){
  dialog('决定沿革 · '+key,rows,(page?btn('exPage','较新记录','out','',page-1):'')+(r.more?btn('exPage','更早记录','out','',page+1):'')+btn('close','完成','primary'));
 }
 
+// Only a successful, explicit choice changes this task's local shortcut.
+let picker;
+function showThreads(){
+ const query=$('threadQuery').value.trim().toLowerCase();
+ const matches=picker.choices.filter(r=>query?[r.title,r.cwd,r.id].some(x=>x?.toLowerCase().includes(query)):r.label||r.id===picker.saved);
+ const rows=matches.map(r=>`<button type="button" class="threadChoice" data-do="chooseThread" data-val="${esc(r.id)}">
+  <span class="threadInfo"><strong>${esc(r.title||'未命名会话')}</strong>
+  <span class="sub">${r.id===picker.saved?badge('已记住'):r.label?badge(r.label):''}${r.archived?badge('已归档','warn'):''}${time(r.updated)}　${esc(r.cwd)}</span></span>${icon('open')}</button>`);
+ $('threadRows').innerHTML=rows.join('')||`<p class="empty">${query?'没有匹配的会话。':picker.choices.length?'暂无关联会话，请搜索标题或目录。':'本机索引为空，请先在「会话搜索」刷新。'}</p>`;
+}
+async function openTask(choose){
+ const {pid,task}=state,key='codexThread:'+JSON.stringify([pid,task]);
+ const {preferred,choices}=await rpc('threads',scope());
+ if(pid!==state.pid||task!==state.task||shell.isHistory())return;
+ const saved=localStorage.getItem(key);
+ const target=choices.find(r=>r.id===(saved||preferred));
+ if(!choose&&target)return launchThread(target.id);
+ picker={choices,key,saved};
+ const missing=(saved||preferred)&&!target;
+ dialog('选择要在 Codex 中打开的会话',`<div class="form">
+  <h3>${esc(state.p.name)} / ${esc(task)}</h3>
+  ${missing?'<p class="notice">原会话已不在本机索引中，请重新选择。</p>':''}
+  <input id="threadQuery" type="search" aria-label="搜索全部会话" placeholder="按标题、目录或会话 ID 搜索全部会话">
+  <div id="threadRows"></div></div>`,
+  '<label class="flex push"><input id="rememberThread" type="checkbox" checked>记住此任务的选择</label>'+cancel());
+ showThreads();
+ $('threadQuery').focus();
+}
+async function launchThread(id,fromPicker=false){
+ try{await rpc('open',{},id)}
+ catch{
+  return dialog('未能打开 Codex','<p>请确认已安装 Codex 桌面应用，也可以复制会话链接。</p>',
+   cancel()+btn('copyThread','复制会话链接','primary','copy',id),true);
+ }
+ if(fromPicker){
+  if($('rememberThread').checked)localStorage.setItem(picker.key,id);
+  $('modal').close();
+ }
+}
+
 async function done(text='',tab=0){
  $('modal').close();state.tab=tab;state.page=0;if(shell.isHistory())await notices.refresh();else await load();if(text)toast(text);
 }
@@ -334,6 +377,10 @@ async function act(k,v,el){
  }
  case 'useExcerpt':return selectExcerpt();
  case 'clipSave':return saveClip();
+ case 'openTask':return openTask(false);
+ case 'pickThread':return openTask(true);
+ case 'chooseThread':return launchThread(v,true);
+ case 'copyThread':await rpc('copy',{},'codex://threads/'+v);$('modal').close();return toast('已复制会话链接');
  case 'open':return rpc('open',{},v);
  case 'copy':await rpc('copy',{},state.brief);return toast('已复制交接摘要');
  case 'save':if(await rpc('save',{},state.brief))toast('已导出摘要');return;
@@ -346,6 +393,7 @@ async function runAction(e){
  try{await act(el.dataset.do,el.dataset.val,el)}catch(e){error(e)}finally{working=false}
 }
 root.addEventListener('click',runAction);
+root.addEventListener('input',e=>{if(e.target.id==='threadQuery')showThreads()});
 root.addEventListener('input',e=>{if(e.target.id==='filter'){state.filter=e.target.value;projects()}});
 root.addEventListener('change',e=>{if(e.target.id==='tasks'){state.task=e.target.value;state.tab=0;state.page=0;load().catch(error)}});
 $('modal').addEventListener('cancel',e=>{if(working)e.preventDefault();else if(!shell.isHistory())load(false).catch(error)});
@@ -443,7 +491,7 @@ async function openSettings(){
 }
 const notices=createMemoryNotices({$,rpc,state,dialog,btn,esc,time,badge,val,done,record,toast,projectForm});
 shellDocument.getElementById('memoryActions').addEventListener('click',runAction);
-$('modal').addEventListener('close',()=>{clip=null});
+$('modal').addEventListener('close',()=>{clip=null;picker=null});
 window.memoryPane={enter,capture,update,notices:openSettings,hasDialog:()=>$('modal').open};
 update('reminder');
 })();

@@ -58,8 +58,20 @@ h1,h2,h3,p,.text,dd,pre,.break,blockquote{overflow-wrap:anywhere}
 .titlebar>div{min-width:0}
 .path{font-size:13px;color:var(--muted);margin-top:5px;gap:6px}
 .path span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:46vw}
-.toolbar{flex-wrap:wrap;gap:6px;justify-content:flex-end;padding-top:3px;flex:none}
+.toolbar{flex-wrap:wrap;gap:6px;justify-content:flex-end;padding-top:3px;flex:none;max-width:100%}
 .toolbar select{width:auto;max-width:215px;min-width:106px;background:#fff}
+.codexActions{display:inline-flex;align-self:stretch;margin-left:4px}
+.codexActions button.primary{padding:8px 12px;border-radius:8px 0 0 8px}
+.codexActions button.icon{background:var(--brand);color:white;border-left:1px solid #ffffff55;border-radius:0 8px 8px 0}
+.codexActions button.icon:hover{background:var(--brand2);color:white}
+.codexActions button:focus-visible{outline-offset:2px}
+#threadRows{max-height:min(46vh,430px);overflow:auto}
+.threadChoice{display:flex;width:100%;justify-content:space-between;gap:14px;white-space:normal;padding:11px 12px;text-align:left}
+.threadChoice+.threadChoice{border-top:1px solid var(--rule)}
+.threadChoice:focus-visible{outline-offset:-2px}
+.threadChoice>svg{color:var(--brand)}
+.threadInfo{min-width:0;overflow-wrap:anywhere}
+.threadInfo .sub{margin-top:4px}
 .tabs{margin:15px 0 20px;border-bottom:1px solid var(--rule);gap:24px;flex-wrap:wrap}
 .tabs button{border-radius:0;position:relative;min-height:44px;font-size:14px;color:var(--muted);padding:3px 0 8px}
 .tabs button[aria-pressed=true]{font-weight:620;color:var(--brand)}
@@ -146,10 +158,13 @@ blockquote{border-left:3px solid #91a4f0;background:var(--shade);padding:13px 16
 @media(max-width:1070px){
  .layout{grid-template-columns:204px minmax(0,1fr)}.page{padding:20px}.grid{gap:14px;grid-template-columns:minmax(0,1.4fr) minmax(243px,1fr)}.panel{padding:17px}.tabs{gap:18px}.tabs .sub{display:none}.toolbar select{max-width:148px}
 }
+@media(max-width:990px){
+ .titlebar{flex-wrap:wrap}
+ .toolbar{justify-content:flex-start}
+}
 @media(max-width:890px){
  .grid{grid-template-columns:1fr}.layout{grid-template-columns:175px minmax(0,1fr)}
  .brand span,#actions>.sub{display:none}.tabs{gap:14px}.history{grid-template-columns:60px 1fr}.history .flex{grid-column:2;justify-content:flex-start}
- .titlebar{flex-wrap:wrap}
 }
 @media(max-width:680px){
  header{padding:10px}.brand{font-size:16px;gap:5px}.brand svg{width:25px;height:25px}
@@ -165,7 +180,8 @@ blockquote{border-left:3px solid #91a4f0;background:var(--shade);padding:13px 16
 :host-context(.dark) :is(.panel,dialog,.dialoghead,.dialogfoot,.out,.detail,input,textarea,select,.toolbar select,aside .between button){
  background:var(--paper);border-color:var(--rule);color:var(--ink)
 }
-:host-context(.dark) .primary{background:#4159be;color:white}
+:host-context(.dark) .primary,:host-context(.dark) .codexActions button.icon{background:#4159be;color:white}
+:host-context(.dark) .codexActions button:hover{background:#536edb;color:white}
 :host-context(.dark) .hero{background:#253254;border-color:var(--rule)}
 :host-context(.dark) :is(.box,blockquote,.diff>div,.project[aria-pressed=true],button:hover:enabled){color:var(--ink);background:var(--pale)}
 :host-context(.dark) :is(.hero p,.cap){color:var(--muted)}

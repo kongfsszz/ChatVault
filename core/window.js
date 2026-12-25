@@ -1,7 +1,9 @@
 'use strict';
 const {Vault}=require('./vault');
 const readline=require('node:readline');
-const {Memory}=require('./memory');
+const {Memory,inside}=require('./memory');
+const {uuid}=require('./context');
+const {win32}=require('node:path');
 const {Reminders}=require('./reminders');
 const vault=new Vault();
 const automatic=require('./automatic');
@@ -9,6 +11,34 @@ const db=new Memory();
 const reminders=new Reminders(db,{notify:()=>send({event:'reminder'})});
 if(!process.env.PROJECTMEMORY_HOME)reminders.start();
 const projects={
+ threads:a=>{
+  const [p,task]=db.scope(a);
+  const sources=db.stmt(`SELECT json_extract(source,'$.thread') AS id
+    FROM versions WHERE pid=? AND task=? AND json_extract(source,'$.thread') IS NOT NULL
+    UNION SELECT thread FROM auto_bindings WHERE pid=? AND task=?`).all(p.id,task,p.id,task);
+  const linked=new Set(sources.map(s=>s.id.toLowerCase()));
+  const latest=db.version(p.id,task);
+  const current=latest.source?.thread;
+  const saved=Date.parse(latest.stamp);
+  const parent=p.root&&win32.dirname(p.root);
+  // Older handoffs may have only a project folder. Folder and time matches
+  // are suggestions, never evidence for opening a thread without a choice.
+  const rows=vault.db.prepare('SELECT id,title,cwd,updated,archived FROM threads WHERE n>0 ORDER BY archived,updated DESC,id').all();
+  const choices=[];
+  for(const r of rows){
+   if(!uuid.test(r.id))continue;
+   const related=linked.has(r.id.toLowerCase());
+   const sameFolder=p.root&&r.cwd&&inside(p.root,r.cwd);
+   const shared=parent&&r.cwd&&win32.relative(parent,r.cwd)==='';
+   const near=(sameFolder||shared)&&Math.abs(r.updated-saved)<=120000;
+   const label=related?'任务关联':near?'保存时段':sameFolder?'项目目录':shared?'上级目录':'';
+   const rank=related?0:near?1:sameFolder?2:shared?3:4;
+   choices.push({...r,label,rank});
+  }
+  choices.sort((a,b)=>a.rank-b.rank);
+  const preferred=current||(linked.size===1?[...linked][0]:null);
+  return {preferred,choices};
+ },
  catalog:()=>db.catalog(),create:a=>db.create(a),addTask:a=>db.addTask(a),configure:a=>db.configure(a),
  desktop:a=>db.desktop(a),resume:a=>db.resume(a),history:a=>db.history(a),pending:a=>db.pending(a),
  explain:a=>db.explain(a),checkSource:a=>db.checkSource(a),review:a=>db.review(a),
